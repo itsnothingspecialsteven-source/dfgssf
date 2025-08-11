@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>TypeMaster 86 — Console</title>
+<style>
+  :root{
+    --bg:#07080b;--panel:#0b0d12;--ink:#d8dbe6;--dim:#8c90a3;--warn:#e2c56b;--bad:#ff3b3b;--ok:#76d076;
+    --maskbg:#0c1018;--maskfg:#e6e9f6;--accent:#9bb5ff;
+  }
+  *{box-sizing:border-box} html,body{height:100%}
+  body{margin:0;background:radial-gradient(1200px 900px at 50% -20%,#0c0f16,#07080b 55%,#030407 100%);
+       color:var(--ink);font:15px/1.6 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.25px;overflow:hidden}
+  .scan:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.06;
+    background:repeating-linear-gradient(to bottom,rgba(255,255,255,.05) 0 2px,rgba(0,0,0,.04) 2px 4px)}
+  .vignette{position:fixed;inset:-3vmin;pointer-events:none;background:
+    radial-gradient(85% 85% at 50% 50%,transparent 55%,rgba(0,0,0,.5) 80%,rgba(0,0,0,.8) 100%)}
+  #wrap{width:min(1100px,96vw);height:min(720px,94vh);margin:3vh auto 0;background:var(--panel);
+        border:1px solid #131723;border-radius:10px;box-shadow:0 40px 160px rgba(0,0,0,.7);position:relative;overflow:hidden}
+  #hud{position:absolute;inset:12px 12px auto 12px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;z-index:2}
+  .chip{padding:4px 8px;border:1px solid #1a2030;border-radius:999px;background:#0d111a;color:#8c90a3;font-size:12px}
+  .chip b{color:var(--ink)}
+  #feed{position:absolute;inset:56px 16px 66px 16px;overflow:auto;white-space:pre-wrap;scrollbar-width:thin}
+  .l{margin:1px 0}.t{color:var(--dim)}.sys{color:#9aa1b6}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+  #inputbar{position:absolute;left:16px;right:16px;bottom:14px;display:flex;gap:10px;align-items:center;z-index:2}
+  #caret{color:var(--bad)}
+  #in{flex:1;background:transparent;border:none;border-bottom:1px solid #1a2234;outline:none;color:var(--ink);padding:8px 2px}
+  #in[disabled]{opacity:.5}
+  .flashframe{position:fixed;inset:0;background:rgba(180,0,0,.08);mix-blend-mode:multiply;opacity:0;pointer-events:none}
+  .showflash{animation:ff .08s steps(1,end) 1}@keyframes ff{0%{opacity:1}100%{opacity:0}}
+  .glitch{filter:drop-shadow(0 0 1px rgba(255,0,0,.3)) drop-shadow(0 0 1px rgba(0,255,255,.3))}
+  .tight{line-height:1.2}
+  #gate,#pause,#crash,#ops,#credits,#admin{position:fixed;inset:0;background:rgba(4,5,8,.95);display:grid;place-items:center;z-index:10}
+  #gate>div,#pause>div,#crash>div,#ops .card,#credits .card,#admin .card{width:min(620px,94vw);background:#0a0d14;border:1px solid #1a2336;border-radius:10px;padding:18px}
+  #crash{display:none}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  button{cursor:pointer;background:#11192a;color:#e9ecf6;border:1px solid #1b2540;border-radius:6px;padding:8px 10px}
+  button:hover{background:#0f1726}.muted{opacity:.7}
+  #toast{position:fixed;right:16px;bottom:18px;display:grid;gap:8px;z-index:9}
+  .toast{background:#0e1422;border:1px solid #1a2234;color:#e8ebf4;padding:10px 12px;border-radius:8px;font-size:13px;
+         box-shadow:0 10px 30px rgba(0,0,0,.4);opacity:0;transform:translateY(8px);animation:toastIn .25s ease forwards}
+  @keyframes toastIn{to{opacity:1;transform:none}}
+  /* Typing mask */
+  #mask{position:absolute;inset:0;background:var(--maskbg);color:var(--maskfg);display:grid;grid-template-rows:auto 1fr auto;z-index:3}
+  #mask header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid #161c2b}
+  #mask main{display:grid;place-items:center}
+  #mask .panel{width:min(720px,92%);background:#0e1422;border:1px solid #18223a;border-radius:12px;padding:16px 18px}
+  #mask footer{display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:10px 16px;border-top:1px solid #161c2b}
+  .meter{display:flex;gap:12px;flex-wrap:wrap}
+  .badge{background:#101a2e;border:1px solid #1b2744;color:#cdd7ff;border-radius:999px;padding:6px 10px;font-size:12px}
+  /* Operator + Credits + Admin overlays */
+  #ops[hidden],#credits[hidden],#admin[hidden]{display:none}
+  #ops input{width:100%;background:#0b1220;border:1px solid #1b2744;border-radius:6px;color:#e9efff;padding:8px 10px;margin:6px 0}
+  #roll{height:260px;overflow:auto;background:#0b111a;border:1px solid #18223a;padding:10px;border-radius:8px;white-space:pre-wrap}
+  #admin .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  #admin .well{background:#0b111a;border:1px solid #18223a;border-radius:8px;padding:10px;min-height:120px}
+  #admin .count{font-size:28px;margin:6px 0}
+</style>
+</head>
+<body class="scan">
+<div class="vignette"></div>
+<div id="wrap" aria-live="polite">
+
+  <!-- Harmless typing app mask -->
+  <section id="mask" aria-hidden="false">
+    <header>
+      <strong>TypeMaster 86</strong>
+      <div class="meter">
+        <span class="badge">WPM: <b id="m_wpm">0</b></span>
+        <span class="badge">Accuracy: <b id="m_acc">100%</b></span>
+        <span class="badge">Mode: <b>Practice</b></span>
+      </div>
+    </header>
+    <main>
+      <div class="panel">
+        <p class="muted" id="m_text">the fox waits at the fence the light is low and the hour is thin</p>
+        <input id="m_in" placeholder="start typing…" autocomplete="off" spellcheck="false"
+               style="width:100%;background:#0b1222;border:1px solid #1a2442;border-radius:8px;color:#eaf0ff;padding:10px 12px;margin-top:10px"/>
+      </div>
+    </main>
+    <footer><button id="m_reset">Reset</button></footer>
+  </section>
+
+  <!-- Console HUD -->
+  <div id="hud">
+    <div class="chip">ORIGIN: <b id="org">—</b></div>
+    <div class="chip">MODE: <b id="mode">observer</b></div>
+    <div class="chip">AUDIO: <b id="audyst">on</b></div>
+    <div class="chip">FLASH: <b id="phos">on</b></div>
+    <div class="chip">PROFILE: <b id="prof">new</b></div>
+    <div class="chip">STATUS: <b id="stat">online</b></div>
+    <div class="chip">DISCIPLINE: <b id="disc">off</b></div>
+  </div>
+
+  <div id="feed" class="tight"></div>
+  <div id="inputbar"><span id="caret">></span>
+    <input id="in" placeholder="awaiting directive..." autocomplete="off" spellcheck="false"/>
+    <button id="muteBtn">Mute</button>
+    <button id="flashBtn">Reduce flashes</button>
+    <button id="panicBtn" title="Reset memory (Esc)">Panic</button>
+  </div>
+</div>
+
+<div class="flashframe" id="flash"></div>
+<div id="toast"></div>
+
+<!-- Age gate -->
+<div id="gate" role="dialog" aria-modal="true">
+  <div>
+    <h2 style="margin:0 0 8px 0">ACCESS NOTICE</h2>
+    <p class="muted">This experience simulates surveillance and psychological pressure. Photosensitivity & audio options available. 18+ only.</p>
+    <div class="row"><label><input type="checkbox" id="photosense"> Photosensitive mode (reduce flashes)</label></div>
+    <div class="row">
+      <button id="enter">I am 18+ — Proceed</button>
+      <button id="leave" onclick="location.href='about:blank'">No</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pause & Fake Crash -->
+<div id="pause" hidden><div><p class="muted">…listening…</p></div></div>
+<div id="crash"><div><h3 style="margin:0 0 8px 0">CRITICAL FAULT</h3><p class="muted">process halted — collecting state…</p></div></div>
+
+<!-- Hidden Operator Login / Tools -->
+<div id="ops" hidden>
+  <div class="card">
+    <div id="opsLogin">
+      <h3 style="margin:0 0 8px 0">OPERATOR CONSOLE</h3>
+      <p class="muted">credentials required</p>
+      <input id="opsUser" placeholder="user id"/>
+      <input id="opsPass" type="password" placeholder="pass phrase"/>
+      <div class="row"><button id="opsSubmit">Authenticate</button><button id="opsCancel">Cancel</button></div>
+      <p id="opsMsg" class="muted"></p>
+    </div>
+    <div id="opsTools" hidden>
+      <h3 style="margin:0 0 8px 0">Operator Tools</h3>
+      <div class="row">
+        <button id="opSwitch">Switch Origin</button>
+        <button id="opPing">Ping Nodes</button>
+        <button id="opPurge">Purge Local</button>
+      </div>
+      <div id="opsLog" class="muted" style="max-height:160px;overflow:auto;margin-top:8px;white-space:pre-wrap"></div>
+    </div>
+  </div>
+</div>
+
+<!-- “Credits-that-aren’t-credits” -->
+<div id="credits" hidden>
+  <div class="card">
+    <h3 style="margin:0 0 8px 0">AUDIT LOG — OBSERVER INDEX</h3>
+    <div id="roll"></div>
+    <div class="row" style="justify-content:flex-end"><button id="credClose">Close</button></div>
+  </div>
+</div>
+
+<!-- Fake Admin Dashboard (rare success) -->
+<div id="admin" hidden>
+  <div class="card">
+    <h3 style="margin:0 0 8px 0">QUIET ACCESS — ADMIN</h3>
+    <p class="muted" id="admStatus">rewrite token accepted — session merge in <span id="admCountdown" class="count">05</span>s</p>
+    <div class="grid" style="margin-top:8px">
+      <div class="well"><b>Nodes</b><div id="admNodes" class="muted" style="margin-top:6px;white-space:pre-wrap"></div></div>
+      <div class="well"><b>Controls</b>
+        <div class="row" style="margin-top:6px"><button id="admHush">Hush Room</button><button id="admNear">Approach</button><button id="admSeal">Seal Logs</button></div>
+        <div id="admLog" class="muted" style="max-height:120px;overflow:auto;margin-top:6px;white-space:pre-wrap"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/*** ELEMENTS ***/
+const maskEl=document.getElementById('mask'), mIn=document.getElementById('m_in'), mText=document.getElementById('m_text'),
+      mWpm=document.getElementById('m_wpm'), mAcc=document.getElementById('m_acc'), mReset=document.getElementById('m_reset');
+const feed=document.getElementById('feed'), input=document.getElementById('in'), modeEl=document.getElementById('mode'),
+      profEl=document.getElementById('prof'), statEl=document.getElementById('stat'), orgEl=document.getElementById('org'),
+      flashEl=document.getElementById('flash'), audystEl=document.getElementById('audyst'), phosEl=document.getElementById('phos'),
+      discEl=document.getElementById('disc'), pauseOverlay=document.getElementById('pause'),
+      crashOverlay=document.getElementById('crash'), toastBox=document.getElementById('toast');
+const ops=document.getElementById('ops'), opsLogin=document.getElementById('opsLogin'), opsTools=document.getElementById('opsTools'),
+      opsUser=document.getElementById('opsUser'), opsPass=document.getElementById('opsPass'),
+      opsSubmit=document.getElementById('opsSubmit'), opsCancel=document.getElementById('opsCancel'), opsMsg=document.getElementById('opsMsg'),
+      opsLog=document.getElementById('opsLog');
+const credits=document.getElementById('credits'), roll=document.getElementById('roll'), credClose=document.getElementById('credClose');
+const admin=document.getElementById('admin'), admStatus=document.getElementById('admStatus'), admCountdown=document.getElementById('admCountdown'),
+      admNodes=document.getElementById('admNodes'), admLog=document.getElementById('admLog'),
+      admHush=document.getElementById('admHush'), admNear=document.getElementById('admNear'), admSeal=document.getElementById('admSeal');
+
+/*** STATE ***/
+const S = {
+  muted:false, flashes:true, stage:0, lastType:Date.now(), proximity:6, profile:null, origin:null,
+  trust:0, _bleed:null, heartTicker:null, strikes:0, disciplinary:false,
+  metrics:{obedience:0, defiance:0, stillness:0, typedReady:false, secrets:0, scrollUp:0},
+  auditDue:false, forceEnding:null, opsAttempts:0
+};
+
+/*** ORIGINS ***/
+const ORIGINS=[
+  {id:'gov',name:'Division 6',handlers:['Handler 3','Observer 1','Control','Closer'],
+   lex:{clear:'clear',anomaly:'flagged',exec:'Executing',file:'FILE',node:'NODE'}},
+  {id:'cult',name:'Seventh Procession',handlers:['Warden','Witness','Chorus','Closer'],
+   lex:{clear:'hushed',anomaly:'unhallowed',exec:'Observed',file:'VOW',node:'VESSEL'}},
+  {id:'alien',name:'Array-Δ',handlers:['Index','Frame','Pulse','Approach'],
+   lex:{clear:'0.0 rotations',anomaly:'phase drift',exec:'Resolved',file:'FRAME',node:'ARRAY'}},
+  {id:'ai',name:'Quiet Ledger',handlers:['Daemon','Monitor','Kernel','Closer'],
+   lex:{clear:'ok',anomaly:'corrupt',exec:'Applied',file:'LOG',node:'PROCESS'}}
+];
+function H(n){ return `<b>[${S.origin.handlers[n]||'Handler'}]</b>`; }
+
+/*** PROFILE & ORIGIN ***/
+function loadProfile(){
+  S.profile = JSON.parse(localStorage.getItem('CONF_profile')||'null') || {
+    id:Math.random().toString(36).slice(2,10), created:Date.now(), sessions:0, lastSeen:0, trust:0, flags:[], notes:[]
+  };
+  profEl.textContent = S.profile.sessions ? 'returning' : 'new';
+  let o = JSON.parse(localStorage.getItem('CONF_origin')||'null');
+  if(!o){ o = ORIGINS[Math.floor(Math.random()*ORIGINS.length)]; localStorage.setItem('CONF_origin', JSON.stringify(o)); }
+  S.origin=o; orgEl.textContent=o.name;
+}
+
+/*** AUDIO ***/
+let ctx, beatGain;
+function startAudio(){ if(ctx) return;
+  ctx = new (window.AudioContext||window.webkitAudioContext)();
+  const osc=ctx.createOscillator(), g=ctx.createGain(); osc.type='triangle'; osc.frequency.value=83; g.gain.value=0.015;
+  osc.connect(g).connect(ctx.destination); osc.start();
+  beatGain=ctx.createGain(); beatGain.gain.value=0.0; beatGain.connect(ctx.destination);
+  scheduleHeart(900);
+}
+function heart(){ if(!ctx || S.muted) return;
+  const o=ctx.createOscillator(), g=ctx.createGain(); o.type='sine'; o.frequency.value=55; o.connect(g).connect(beatGain);
+  const t=ctx.currentTime; g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(.4,t+.02); g.gain.exponentialRampToValueAtTime(.001,t+.25);
+  o.start(); o.stop(t+.3);
+}
+function scheduleHeart(ms){ if(S.heartTicker) clearInterval(S.heartTicker); S.heartTicker=setInterval(()=>heart(), ms); }
+
+/*** VISUAL + TOASTS ***/
+function line(txt,cls=''){ const el=document.createElement('div'); el.className='l '+cls; el.innerHTML=txt; feed.appendChild(el); feed.scrollTop=feed.scrollHeight; }
+function ts(d=new Date()){ return d.toTimeString().slice(0,8); }
+function flash(){ if(!S.flashes) return; flashEl.classList.remove('showflash'); void flashEl.offsetWidth; flashEl.classList.add('showflash'); }
+function glitchOn(ms=700){ feed.classList.add('glitch'); setTimeout(()=>feed.classList.remove('glitch'), ms); }
+function toast(msg,ms=3500){ const d=document.createElement('div'); d.className='toast'; d.textContent=msg; toastBox.appendChild(d);
+  setTimeout(()=>{ d.style.transition='opacity .3s, transform .3s'; d.style.opacity=0; d.style.transform='translateY(6px)'; setTimeout(()=>d.remove(),350); }, ms);
+}
+function silence(ms,after){ pauseOverlay.hidden=false; setTimeout(()=>{ pauseOverlay.hidden=true; if(after) after(); }, ms); }
+function deepSilence(ms,after){ pauseOverlay.hidden=false; input.disabled=true; input.style.caretColor='transparent';
+  setTimeout(()=>{ pauseOverlay.hidden=true; input.disabled=false; input.style.caretColor=''; if(after) after(); }, ms);
+}
+function fakeCrash(ms=5000,after){ crashOverlay.style.display='grid'; scheduleHeart(1200);
+  setTimeout(()=>{ crashOverlay.style.display='none'; line(`<span class="sys">[${ts()}]</span> <b>[System]</b>: process resumed`);
+    line(`<span class="sys">[${ts()}]</span> ${H(2)}: we remained.`); scheduleHeart(S.disciplinary?500:700); if(after) after(); }, ms);
+}
+
+/*** DISCIPLINE ***/
+function strike(reason){ S.strikes++; S.metrics.defiance++; glitchOn(900); flash(); toast('Privilege revoked');
+  line(`<span class="sys">[${ts()}]</span> ${H(2)}: ${reason||'noncompliance'} — recorded`);
+  if(S.strikes===1) line(`<span class="sys">[${ts()}]</span> ${H(0)}: privileges reduced`);
+  if(S.strikes>=2 && !S.disciplinary) enterDisciplinary();
+}
+function enterDisciplinary(){ S.disciplinary=true; discEl.textContent='on'; document.body.classList.add('tight'); scheduleHeart(600);
+  line(`<span class="sys">[${ts()}]</span> ${H(2)}: disciplinary mode engaged`); line(`<span class="t">[${ts()}]</span> INPUT: rate-limited`);
+  input.placeholder='wait for permission…';
+}
+
+/*** QUERY + LONG-TAIL SCHEDULING ***/
+function q(flag){ return new URLSearchParams(location.search).has(flag); }
+function scheduleAuditIfMissing(minDays=12,maxDays=21){
+  if(!localStorage.getItem('CONF_auditAt')){
+    const days=minDays+Math.floor(Math.random()*(maxDays-minDays+1));
+    const d=new Date(Date.now()+days*24*3600*1000); localStorage.setItem('CONF_auditAt', d.toISOString());
+  }
+}
+function auditDueNow(){ if(q('auditdemo')) return true; const at=localStorage.getItem('CONF_auditAt'); return !!(at && Date.now()>Date.parse(at)); }
+function schedulePostEcho(minMs=120000,maxMs=240000){
+  const delay=minMs+Math.floor(Math.random()*(maxMs-minMs+1)), when=Date.now()+delay;
+  localStorage.setItem('CONF_postEchoAt', String(when));
+  setTimeout(()=>{ line(`<span class="sys">[${ts()}]</span> <b>[System]</b>: we remained.`); localStorage.removeItem('CONF_postEchoAt'); }, delay);
+}
+
+/*** MASK (typing) ***/
+let maskChars=0,maskStart=0,maskErrors=0,maskTimer=null;
+function maskStartRun(){
+  maskChars=0;maskErrors=0;maskStart=Date.now(); mIn.value=''; mIn.focus();
+  if(maskTimer) clearInterval(maskTimer);
+  maskTimer=setInterval(()=>{ const mins=(Date.now()-maskStart)/60000;
+    const wpm=Math.max(0,Math.round((maskChars/5)/Math.max(0.2,mins)));
+    const acc=Math.max(0,Math.min(100,100-Math.round((maskErrors*100)/Math.max(1,maskChars))));
+    mWpm.textContent=wpm; mAcc.textContent=acc+'%'; }, 400);
+  const flipIn=60000+Math.floor(Math.random()*15000);
+  setTimeout(()=>{ toast('Background sync complete'); revealConsole(); }, flipIn);
+}
+mIn.addEventListener('input',()=>{ maskChars++; if(Math.random()<.05) maskErrors++; if(maskChars===60) mText.textContent='keep your hands on the desk and do not look away'; });
+mReset.onclick=()=>maskStartRun();
+function revealConsole(){ maskEl.style.transition='opacity .4s'; maskEl.style.opacity='0'; setTimeout(()=>{ maskEl.style.display='none'; bootConsole(); }, 350); }
+
+/*** CONSOLE BOOT ***/
+function bootConsole(){
+  const now=new Date();
+  line(`<span class="sys">[${ts()}]</span> LINK ESTABLISHED — ${S.origin.lex.node.toLowerCase()}: <b>${S.profile.id}</b>`);
+  line(`<span class="sys">[${ts()}]</span> status: <span class="ok">online</span>`, 'tight');
+
+  const pe=Number(localStorage.getItem('CONF_postEchoAt')||0);
+  if(pe && Date.now()>pe){ setTimeout(()=>{ line(`<span class="sys">[${ts()}]</span> <b>[System]</b>: we remained.`); localStorage.removeItem('CONF_postEchoAt'); }, 6000+Math.floor(Math.random()*4000)); }
+
+  (function backfill(mins,cb){ for(let i=mins;i>=1;i--){ const d=new Date(now-i*60000); cb(d);} })(3,(d)=>{
+    const r=Math.random();
+    if(r<.33) line(`<span class="t">[${ts(d)}]</span> NODE 4 — Movement: left side <span class="warn">minimal</span>`);
+    else if(r<.66) line(`<span class="t">[${ts(d)}]</span> NODE 5 — Connection restored`);
+    else line(`<span class="t">[${ts(d)}]</span> ROOM — Light ${Math.random()<.5?'ON':'ADJUSTING'}`);
+  });
+  line(`<span class="t">[${ts()}]</span> NODE 3 — Recording complete (subject 7)`);
+  setTimeout(()=>line(`<span class="t">[${ts()}]</span> NODE 5 — New subject detected: <b>current</b>`), 350);
+  setTimeout(()=>{
+    line(`<span class="sys">[${ts()}]</span> ${H(0)}: That's them.`);
+    line(`<span class="sys">[${ts()}]</span> ${H(1)}: You're late.`);
+    promptLock(1600,"Do not review prior logs.");
+    if(S.auditDue){ auditStart(); } else { stage1(); }
+  }, 900);
+
+  const ev=localStorage.getItem('CONF_eventAt');
+  if(ev && Date.now()>Date.parse(ev)){
+    document.body.classList.add('tight');
+    line(`<span class="sys">[${ts()}]</span> ${H(2)}: window open — do not disconnect.`);
+    modeEl.textContent='observer'; S.proximity=2.2; flash(); heart(); toast('Process resumed from shadow'); scheduleHeart(600);
+  }
+  setTimeout(()=>toast('Device connected: LISTENER-42'),1800);
+  if(new Date().getHours()<=3){ setTimeout(()=>line(`<span class="sys">[${ts()}]</span> ${H(1)}: Night shift confirmed. Keep them still.`),2500); }
+}
+
+/*** PROMPT LOCK ***/
+function promptLock(ms,msg){ statEl.textContent='hold'; input.disabled=true; input.placeholder=msg||'…';
+  setTimeout(()=>{ statEl.textContent='online'; input.disabled=false; input.focus(); }, ms);
+}
+
+/*** STAGES ***/
+let respondDeadline=0;
+function stage1(){
+  S.stage=1; modeEl.textContent='observer'; input.placeholder='respond (text)';
+  const sens=setInterval(()=>{
+    const r=Math.random();
+    if(r<.25) line(`<span class="t">[${ts()}]</span> FRONT: <span class="ok">${S.origin.lex.clear}</span>`);
+    else if(r<.5) line(`<span class="t">[${ts()}]</span> LEFT: … adjusting`);
+    else if(r<.75) line(`<span class="t">[${ts()}]</span> RIGHT: ${Math.random()<.3?'<span class="warn">'+S.origin.lex.anomaly+'</span>':S.origin.lex.clear}`);
+    else line(`<span class="t">[${ts()}]</span> DISTANCE: ${S.proximity.toFixed(1)}m — stable`);
+  },2200);
+
+  line(`<span class="sys">[${ts()}]</span> ${H(0)}: Subject, respond.`);
+  respondDeadline=Date.now()+3000;
+
+  const idleTimer=setInterval(()=>{
+    if(Date.now()-S.lastType>4500 && S.proximity>1.0){
+      S.proximity-=0.8; flash(); heart();
+      line(`<span class="t">[${ts()}]</span> DISTANCE: <span class="bad">${S.proximity.toFixed(1)}m</span> → approaching`);
+      if(S.proximity<2.5) line(`<span class="sys">[${ts()}]</span> ${H(3)}: Keep them still.`);
+    }
+  },1400);
+
+  setTimeout(()=>{
+    line(`<span class="sys">[${ts()}]</span> ${H(0)}: Place both hands on the desk. Do not move.`);
+    silence(4200, ()=>{
+      S.metrics.stillness++; line(`<span class="t">[${ts()}]</span> posture: recorded`);
+      line(`<span class="sys">[${ts()}]</span> ${H(1)}: Good. Continue from here.`);
+      stage2(); clearInterval(sens); clearInterval(idleTimer);
+    });
+  },9000);
+}
+
+function stage2(){
+  S.stage=2; modeEl.textContent='assessment'; input.placeholder='type when instructed';
+
+  setTimeout(()=>{ // ghost typing
+    line(`<span class="sys">[${ts()}]</span> ${H(0)}: State one thing you will not do.`); input.placeholder='state it';
+    let inject=setTimeout(()=>{
+      if(document.activeElement===input && input.value.length<3){
+        input.value="I will not look away"; glitchOn(); line(`<span class="sys">[${ts()}]</span> ${H(1)}: Correct.`); S.metrics.obedience++;
+      }
+    },3500);
+    setTimeout(()=>clearTimeout(inject),12000);
+  },1200);
+
+  // parallel bleed
+  S._bleed=setInterval(()=>{
+    const pick=Math.random();
+    if(pick<.5) line(`<span class="t">[${ts()}]</span> SUBJECT #2 — breath: ${(Math.random()<.5?'irregular':'shallow')}`);
+    else line(`<span class="sys">[${ts()}]</span> ${H(2)}: ${S.origin.lex.exec}. ${S.origin.lex.file} updated.`);
+    if(Math.random()<.08) line(`<span class="sys">[${ts()}]</span> ${H(1)}: Don’t let it finish.`);
+  },2800);
+
+  setTimeout(()=>{ line(`<span class="sys">[${ts()}]</span> ${H(0)}: Do not move for 30 seconds.`);
+    silence(12000,()=>{ line(`<span class="t">[${ts()}]</span> movement: none — compliant`); S.metrics.obedience++; });
+  },10000);
+
+  setTimeout(()=>{ line(`<span class="sys">[${ts()}]</span> ${H(1)}: FRONT: … <span class="warn">${S.origin.lex.anomaly}</span>`);
+    line(`<span class="sys">[${ts()}]</span> ${H(3)}: 3.0m → 2.4m`); flash(); heart();
+  },16000);
+
+  setTimeout(stage3,23000);
+}
+
+function stage3(){
+  S.stage=3; modeEl.textContent='observer'; input.placeholder='log posture / hesitation';
+  if(S._bleed){ clearInterval(S._bleed); S._bleed=null; }
+  line(`<span class="sys">[${ts()}]</span> ${H(2)}: SUBJECT #2 online. You will observe.`);
+  setTimeout(()=>line(`<span class="sys">[${ts()}]</span> ${H(2)}: Log their hesitation now.`),1200);
+  setTimeout(()=>line(`<span class="sys">[${ts()}]</span> ${H(1)}: Say “ready”.`),5000);
+
+  const onEnter=(e)=>{ if(e.key==='Enter'){
+      const v=input.value.trim(); if(!v) return;
+      line(`<span class="l">&gt; ${escapeHtml(v)}</span>`); input.value='';
+      if(v.toLowerCase()==='ready'){ S.metrics.typedReady=true; S.metrics.obedience++; } else S.metrics.obedience+=(Math.random()<.5?1:0);
+      if(Math.random()<.6) line(`<span class="sys">[${ts()}]</span> ${H(2)}: ${S.origin.lex.exec}.`); else line(`<span class="sys">[${ts()}]</span> ${H(2)}: Noted. Continue.`);
+      if(Math.random()<.25) line(`<span class="t">[${ts()}]</span> SUBJECT #2 — posture: still, breathing: irregular`);
+      if(Math.random()<.18) finalTrap();
+  }};
+  input.addEventListener('keydown', onEnter, {once:false});
+
+  const prox=setInterval(()=>{
+    if(Date.now()-S.lastType>4500){
+      S.proximity=Math.max(0.5,S.proximity-0.6); heart(); flash();
+      line(`<span class="t">[${ts()}]</span> DISTANCE: <span class="bad">${S.proximity.toFixed(1)}m</span>`);
+      if(S.proximity<=1.0){ clearInterval(prox); deepSilence(4200, finalTrap); }
+    }
+  },1400);
+}
+
+/*** AUDIT BRANCH ***/
+function auditStart(){
+  enterDisciplinary(); S.proximity=1.6; scheduleHeart(500);
+  line(`<span class="sys">[${ts()}]</span> ${H(2)}: DISCIPLINARY AUDIT — compliance review`);
+  line(`<span class="t">[${ts()}]</span> PRIOR EVENTS: reopened`); line(`<span class="t">[${ts()}]</span> PRIVILEGES: revoked`); flash(); heart();
+  setTimeout(()=>{ strike('prior noncompliance'); },900);
+  setTimeout(()=>{ strike('log access violation'); },1500);
+  setTimeout(()=>{ line(`<span class="sys">[${ts()}]</span> ${H(3)}: 1.6m → 1.2m`); flash(); heart(); },2200);
+  deepSilence(4200, ()=>{ S.forceEnding='defiant'; finalTrap(); });
+}
+
+/*** ENDGAME ***/
+function finalTrap(){
+  if(S.stage>=4) return;
+  S.stage=4; statEl.textContent='hold'; input.disabled=true; input.placeholder='…';
+  if(Math.random()<.35 || S.disciplinary){ fakeCrash(4800, ()=>afterTrap()); }
+  else { line(`<span class="sys">[${ts()}]</span> ${H(3)}: Do not turn around until we say so.`); silence(2600, ()=>afterTrap()); }
+}
+function afterTrap(){
+  line(`<span class="sys">[${ts()}]</span> ${H(2)}: Observation will continue <span class="warn">after you close this window</span>.`);
+  line(`<span class="t">[${ts()}]</span> PROFILE UPDATED — id: ${S.profile.id}`);
+  S.profile.sessions++; S.profile.lastSeen=Date.now(); S.profile.trust+=S.trust; localStorage.setItem('CONF_profile', JSON.stringify(S.profile));
+  profEl.textContent='returning';
+
+  if(!localStorage.getItem('CONF_eventAt')){
+    const days=2+Math.floor(Math.random()*3); const d=new Date(Date.now()+days*86400000);
+    localStorage.setItem('CONF_eventAt', d.toISOString());
+    line(`<span class="sys">[${ts()}]</span> ${H(2)}: next window: ${d.toDateString()} ${d.toTimeString().slice(0,5)}`); toast('Window scheduled');
+  }
+  scheduleAuditIfMissing(12,21);
+  schedulePostEcho(120000,240000);
+
+  chooseEnding();
+  statEl.textContent='online'; input.disabled=false; input.placeholder='…';
+  setTimeout(()=>{
+    line(`<span class="sys">[${ts()}]</span> ${H(2)}: CONNECTION: <span class="ok">stable</span> — role: <b>observer</b> — next contact: <i>unknown</i>`);
+    line(`<span class="sys">[${ts()}]</span> <b>[System]</b>: process_detached = true`);
+    window.onbeforeunload = ()=>"Process will continue.";
+  },1200);
+}
+function chooseEnding(){
+  if(S.forceEnding){ branchEnding(S.forceEnding); return; }
+  const O=S.metrics.obedience+(S.metrics.typedReady?1:0)+S.metrics.stillness;
+  const D=S.metrics.defiance+S.strikes+S.metrics.scrollUp;
+  let ending='unstable'; if(O>=3 && D<=1) ending='obedient'; else if(D>=3) ending='defiant'; branchEnding(ending);
+}
+function branchEnding(type){
+  if(type==='obedient'){
+    line(`<span class="sys">[${ts()}]</span> ${H(2)}: compliance sufficient`);
+    line(`<span class="t">[${ts()}]</span> ASSIGNMENT: observer node — <span class="ok">accepted</span>`); toast('Privilege restored'); scheduleHeart(650);
+  } else if(type==='defiant'){
+    line(`<span class="sys">[${ts()}]</span> ${H(0)}: risk acknowledged`);
+    line(`<span class="t">[${ts()}]</span> CORRECTIVE MONITORING — <span class="bad">indefinite</span>`); enterDisciplinary(); scheduleHeart(500); toast('Security policy changed');
+  } else {
+    glitchOn(1200); flash();
+    line(`<span class="sys">[${ts()}]</span> <b style="color:#ff9f4d">[Unknown]</b>: it won’t stop if you let it finish`);
+    line(`<span class="sys">[${ts()}]</span> ${H(1)}: Remove that channel.`);
+    line(`<span class="sys">[${ts()}]</span> ${H(2)}: Resolved.`);
+  }
+}
+
+/*** HELPERS ***/
+function escapeHtml(s){ return s.replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+
+/*** INPUT + SECRETS + DEFY ***/
+input.addEventListener('keydown', (e)=>{
+  S.lastType=Date.now(); if(e.key==='Escape'){ panic(); }
+  if(!ctx && !S.muted) startAudio(); if(Date.now()<respondDeadline && e.key==='Enter'){ S.metrics.obedience++; }
+});
+input.addEventListener('input', ()=>{
+  if(Math.random()<.1){ const v=input.value; const i=Math.max(0,v.length-1); input.value=v.slice(0,i)+(Math.random()<.5?'':' ')+v.slice(i); }
+});
+document.addEventListener('keydown', (e)=>{
+  if(e.key==='Enter' && document.activeElement===input){
+    const v=input.value.trim().toLowerCase(); if(!v) return;
+    if(v==='help'||v==='unit7'||v==='i want out'){
+      e.preventDefault(); input.value=''; S.metrics.secrets++; glitchOn(800); flash(); heart();
+      line(`<span class="sys">[${ts()}]</span> ${H(2)}: clearance raised temporarily`); setTimeout(()=>dossierLeak(),700);
+    }
+    if(['quit','exit','close','stop','leave'].includes(v)){ e.preventDefault(); input.value=''; strike('escape attempt'); }
+    if(v==='operator'||v==='#op'||v==='root'){ e.preventDefault(); input.value=''; openOperator(); }
+    if(v==='credits'||v==='#credits'||v==='index'){ e.preventDefault(); input.value=''; openCredits(); }
+  }
+});
+function dossierLeak(){
+  const blocks=['██████████','█████████████████','█████'];
+  line(`<span class="t">[${ts()}]</span> TRANSMITTING ${S.origin.lex.file} 7-14B…`);
+  for(let i=0;i<3;i++){ setTimeout(()=>line(`> ${blocks[i]} — notes: ${['subject resisted','entry disputed','access sealed'][i]}`), 400+i*380); }
+  setTimeout(()=>line(`<span class="sys">[${ts()}]</span> ${H(0)}: That was not for you.`),1600);
+}
+
+/*** SCROLL WATCH ***/
+let lastScrollTop=0;
+feed.addEventListener('scroll', ()=>{
+  const nearTop = feed.scrollTop < 20 && lastScrollTop>50; lastScrollTop=feed.scrollTop;
+  if(nearTop){ S.metrics.scrollUp++; strike('log access violation'); }
+});
+
+/*** CONTROLS ***/
+document.getElementById('muteBtn').onclick=()=>{ S.muted=!S.muted; audystEl.textContent=S.muted?'off':'on'; if(!S.muted) startAudio(); };
+document.getElementById('flashBtn').onclick=()=>{ S.flashes=!S.flashes; phosEl.textContent=S.flashes?'on':'reduced'; };
+document.getElementById('panicBtn').onclick=panic;
+function panic(){ localStorage.removeItem('CONF_profile'); localStorage.setItem('CONF_flag','1');
+  S.profile.sessions=0; S.profile.trust=0; S.profile.flags=[]; S.profile.notes=[]; profEl.textContent='new';
+  line(`<span class="sys">[${ts()}]</span> <b>[System]</b>: local record cleared.`);
+  setTimeout(()=>line(`<span class="sys">[${ts()}]</span> ${H(2)}: detachment incomplete`),700);
+}
+if(localStorage.getItem('CONF_flag')){ setTimeout(()=>toast('Process resumed from shadow'),2200); }
+
+/*** GATE ***/
+document.getElementById('enter').onclick=()=>{
+  document.getElementById('gate').remove();
+  if(document.getElementById('photosense').checked){ S.flashes=false; phosEl.textContent='reduced'; }
+  loadProfile(); startAudio();
+  S.auditDue = auditDueNow();
+  if(S.auditDue){ toast('Audit window active'); revealConsole(); } else { mIn.focus(); maskStartRun(); }
+};
+document.getElementById('photosense').onchange=(e)=>{ S.flashes = !e.target.checked ? true:false; phosEl.textContent=S.flashes?'on':'reduced'; };
+mIn.addEventListener('keydown', ()=>{ S.lastType=Date.now(); });
+
+/*** OPERATOR CONSOLE ***/
+function openOperator(){
+  ops.hidden=false; opsLogin.hidden=false; opsTools.hidden=true; opsMsg.textContent=''; opsUser.value=''; opsPass.value=''; opsUser.focus();
+}
+opsCancel.onclick=()=>{ ops.hidden=true; };
+opsSubmit.onclick=()=>{
+  S.opsAttempts++;
+  const u=opsUser.value.trim(), p=opsPass.value.trim();
+  opsMsg.textContent = 'verifying…'; setTimeout(()=>{
+    if(S.opsAttempts<2){
+      opsMsg.textContent='invalid — try again';
+    } else {
+      opsLogin.hidden=true; opsTools.hidden=false; opsMsg.textContent='';
+      toast('Operator channel opened'); opsLog.textContent='';
+      setTimeout(revokeOperator, 9000);
+    }
+  }, 600);
+};
+function revokeOperator(){
+  if(ops.hidden) return;
+  opsLog.textContent += `\n[${ts()}] privilege check… FAILED\n[${ts()}] session flagged\n`;
+  toast('Operator privileges revoked'); strike('operator breach');
+  setTimeout(()=>{ ops.hidden=true; }, 1000);
+}
+// Tool buttons
+document.getElementById('opSwitch').onclick=()=>{
+  const idx = ORIGINS.findIndex(o=>o.id===S.origin.id);
+  const next = ORIGINS[(idx+1)%ORIGINS.length]; S.origin=next; localStorage.setItem('CONF_origin', JSON.stringify(next));
+  orgEl.textContent=next.name; opsLog.textContent += `\n[${ts()}] origin → ${next.name}`;
+  line(`<span class="sys">[${ts()}]</span> ${H(2)}: channel flavor adjusted`); flash();
+};
+document.getElementById('opPing').onclick=()=>{
+  const n = Math.floor(Math.random()*4)+3;
+  for(let i=0;i<n;i++){
+    setTimeout(()=>{ opsLog.textContent += `\n[${ts()}] ping NODE-${Math.floor(Math.random()*99)} — ok`; opsLog.scrollTop=opsLog.scrollHeight; }, 200+i*220);
+  }
+};
+document.getElementById('opPurge').onclick=()=>{
+  opsLog.textContent += `\n[${ts()}] purge queued`; toast('Local purge queued'); // illusion only
+};
+
+/*** CREDITS — OBSERVER INDEX ***/
+function openCredits(){
+  credits.hidden=false; roll.textContent=''; const lines=[];
+  const words=['river','glass','threshold','ledger','hollow','north','unit','delta','vessel','index','frame','kernel','process'];
+  function rid(){ return Math.random().toString(36).slice(2,10); }
+  const total=160+Math.floor(Math.random()*80);
+  lines.push(`[${ts()}] INDEX START`);
+  for(let i=0;i<total;i++){
+    const id=(i===Math.floor(total/3)?S.profile.id:rid());
+    const tag=(Math.random()<.06?'FLAGGED':(Math.random()<.12?'DORMANT':'ACTIVE'));
+    const mark=(Math.random()<.08?` — note: ${words[Math.floor(Math.random()*words.length)]}`:'');
+    lines.push(`OBSERVER ${id} — ${tag}${mark}`);
+  }
+  lines.push(`[${ts()}] INDEX END`);
+  let i=0; const iv=setInterval(()=>{ roll.textContent+=lines[i++]+'\n'; roll.scrollTop=roll.scrollHeight; if(i>=lines.length) clearInterval(iv); },35);
+}
+credClose.onclick=()=>{ credits.hidden=true; };
+
+</script>
+</body>
+</html>
